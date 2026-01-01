@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2 style="color:#dc2626;">Access Denied</h2>
+<p>You do not have permission to access this page.</p>
+<p>This demonstrates <strong>programmatic access control enforcement</strong>.</p>
+
+<div class="link">
+    <a href="{{ url_for('index') }}">Go to Dashboard</a> | 
+    <a href="{{ url_for('logout') }}">Logout</a>
+</div>
+{% endblock %}

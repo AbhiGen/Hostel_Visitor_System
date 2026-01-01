@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Student Dashboard</h2>
+<p>Welcome, <strong>{{ session.user.username }}</strong></p>
+
+<button onclick="document.getElementById('requestForm').style.display='block'" class="btn">
+    + New Visitor Request
+</button>
+
+<div id="requestForm" style="display: {% if show_form %}block{% else %}none{% endif %}; margin-top: 20px;">
+    <h3 style="margin-bottom: 15px;">Submit Visitor Request</h3>
+    <form method="post" action="{{ url_for('student_request') }}">
+        <div class="form-group">
+            <label>Visitor Name</label>
+            <input type="text" name="visitor_name" required>
+        </div>
+        <div class="form-group">
+            <label>Visitor Phone</label>
+            <input type="text" name="visitor_phone" required>
+        </div>
+        <div class="form-group">
+            <label>Purpose of Visit</label>
+            <input type="text" name="purpose" required>
+        </div>
+        <div class="form-group">
+            <label>Date of Visit</label>
+            <input type="date" name="visit_date" required>
+        </div>
+
+        <div class="form-group">
+            <label>Requires Hostel Stay?</label>
+            <select name="stay_required" id="stayRequired" onchange="toggleStayFields()">
+                <option value="false">No (Day visit only)</option>
+                <option value="true">Yes (Overnight stay)</option>
+            </select>
+        </div>
+
+        <div id="stayFields" style="display: none;">
+            <div class="form-group">
+                <label>Stay Duration (days)</label>
+                <input type="number" name="stay_duration_days" min="1" max="7" placeholder="e.g. 2">
+            </div>
+        </div>
+
+        <button type="submit" class="btn">Submit Request</button>
+        <button type="button" 
+                onclick="document.getElementById('requestForm').style.display='none'" 
+                style="background: #6b7280; margin-left: 10px;" 
+                class="btn">
+            Cancel
+        </button>
+    </form>
+</div>
+
+<script>
+function toggleStayFields() {
+    const stay = document.getElementById("stayRequired").value === "true";
+    document.getElementById("stayFields").style.display = stay ? "block" : "none";
+}
+</script>
+
+<h3 style="margin-top: 30px;">Your Requests</h3>
+{% if requests %}
+    <div style="margin-top: 15px;">
+        {% for req in requests %}
+            <div style="background: #f8fafc; padding: 15px; border-radius: 10px; margin-bottom: 15px; 
+                        border-left: 5px solid #1e40af; position: relative;">
+                <strong>{{ req.visitor_name }}</strong> | {{ req.visit_date }}<br>
+                Purpose: {{ req.purpose }}<br>
+                Hostel Stay: <strong>{{ "Yes (" + req.stay_duration_days|string + " days)" if req.stay_required else "No" }}</strong><br>
+                Status: 
+                <strong>
+                    {% if req.campus_status == "approved" %}
+                        Campus Approved
+                        {% if req.hostel_stay_status %}
+                            → Hostel {{ req.hostel_stay_status|capitalize }}
+                        {% endif %}
+                    {% elif req.campus_status == "rejected" %}
+                        <span style="color: red;">Campus Entry Rejected</span>
+                    {% else %}
+                        Pending Security Approval
+                    {% endif %}
+                </strong>
+
+                <!-- Delete button only if still pending -->
+                {% if req.campus_status == "pending" %}
+                    <div style="position: absolute; top: 15px; right: 15px;">
+                        <a href="{{ url_for('student_delete_request', request_id=req.id) }}"
+                           onclick="return confirm('Are you sure you want to delete this request?')"
+                           style="color: #dc2626; font-size: 14px; text-decoration: none;">
+                            ✕ Delete
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <p>No requests submitted yet.</p>
+{% endif %}
+
+<div class="link">
+    <a href="{{ url_for('logout') }}">Logout</a>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Warden Dashboard</h2>
+<p>Welcome, Warden</p>
+<p><strong>Only Security-approved campus entries are shown here.</strong></p>
+
+<h3>Requests Awaiting Hostel Stay Decision</h3>
+{% if requests %}
+    {% for req in requests %}
+        <div style="background:#e0f2fe; padding:20px; border-radius:10px; margin-bottom:20px; border-left:5px solid #0369a1;">
+            <strong>{{ req.visitor_name }}</strong> | Date: {{ req.visit_date }}<br>
+            Submitted by: {{ req.submitted_by }} | Purpose: {{ req.purpose }}<br>
+            Hostel Stay Requested: <strong>{{ "Yes (" + req.stay_duration_days|string + " days)" if req.stay_required else "No" }}</strong><br>
+            Campus Status: <strong style="color:green;">Approved by Security</strong><br>
+
+            {% if req.hostel_stay_status == "approved" %}
+                <strong style="color: green;">✓ Hostel Stay Approved</strong> (Room: {{ req.room_number }})
+            {% elif req.hostel_stay_status == "rejected" %}
+                <strong style="color: red;">✗ Hostel Stay Rejected</strong>
+            {% else %}
+                <div style="margin-top: 15px;">
+                    <a href="{{ url_for('warden_approve_stay', request_id=req.id) }}" 
+                       class="btn" style="background:#16a34a; display:inline-block; padding:10px 20px;">
+                       Approve Hostel Stay
+                    </a>
+                    <a href="{{ url_for('warden_reject_stay', request_id=req.id) }}" 
+                       onclick="return confirm('Reject hostel stay request?')"
+                       style="background:#dc2626; color:white; padding:10px 20px; margin-left:10px; border-radius:8px; text-decoration:none;">
+                       Reject Hostel Stay
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    {% endfor %}
+{% else %}
+    <p>No requests awaiting hostel decision.</p>
+{% endif %}
+
+<div class="link"><a href="{{ url_for('logout') }}">Logout</a></div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Verify OTP</h2>
+<p style="color: #64748b; margin-bottom: 30px;">
+    A 6-digit code has been sent to your email
+</p>
+
+<form method="post">
+    <div class="form-group">
+        <label>Enter OTP</label>
+        <input type="text" name="otp" maxlength="6" required 
+               style="text-align: center; font-size: 28px; letter-spacing: 12px;">
+    </div>
+
+    <button type="submit" class="btn">Verify OTP</button>
+</form>
+
+<div class="link">
+    Didn't receive code? <a href="{{ url_for('login') }}">Resend OTP</a>
+</div>
+{% endblock %}

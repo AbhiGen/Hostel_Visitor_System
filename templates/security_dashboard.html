@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Security Dashboard</h2>
+<p>Welcome, Security Personnel</p>
+
+<h3>Pending Campus Entry Requests</h3>
+{% if pending %}
+    {% for req in pending %}
+        <div style="background:#fffbeb; padding:15px; border-radius:10px; margin-bottom:15px;">
+            <strong>{{ req.visitor_name }}</strong> requested by {{ req.submitted_by }}<br>
+            Date: {{ req.visit_date }} | Purpose: {{ req.purpose }}<br>
+            Hostel Stay: {{ "Yes (" + req.stay_duration_days|string + " days)" if req.stay_required else "No" }}<br><br>
+
+            <a href="{{ url_for('security_approve', request_id=req.id) }}" 
+               class="btn" style="background:#16a34a; display:inline-block; padding:10px 20px; font-size:14px;">
+               Approve Campus Entry
+            </a>
+            <a href="{{ url_for('security_reject', request_id=req.id) }}" 
+               style="background:#dc2626; display:inline-block; padding:10px 20px; font-size:14px; margin-left:10px; color:white; text-decoration:none; border-radius:8px;">
+               Reject
+            </a>
+        </div>
+    {% endfor %}
+{% else %}
+    <p>No pending requests.</p>
+{% endif %}
+
+<h3 style="margin-top:30px;">Approved Campus Entries</h3>
+{% if approved %}
+    {% for req in approved %}
+        <div style="background:#dcfce7; padding:15px; border-radius:10px; margin-bottom:10px;">
+            <strong>{{ req.visitor_name }}</strong> - Campus Access Approved
+        </div>
+    {% endfor %}
+{% else %}
+    <p>No approved entries yet.</p>
+{% endif %}
+
+<div class="link"><a href="{{ url_for('logout') }}">Logout</a></div>
+{% endblock %}

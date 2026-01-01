@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Approve Hostel Stay</h2>
+<p><strong>Visitor:</strong> {{ request.visitor_name }}<br>
+   <strong>Submitted by:</strong> {{ request.submitted_by }}<br>
+   <strong>Stay Requested:</strong> {{ request.stay_duration_days }} days</p>
+
+<form method="post">
+    <div class="form-group">
+        <label>Assign Room Number</label>
+        <input type="text" name="room_number" required placeholder="e.g. B-204">
+    </div>
+    <div class="form-group">
+        <label>Stay Till Date</label>
+        <input type="date" name="stay_till" required>
+    </div>
+    <div class="form-group">
+        <label>Remarks (optional)</label>
+        <textarea name="remarks" rows="3" placeholder="Any conditions..."></textarea>
+    </div>
+    <button type="submit" class="btn">Approve Hostel Stay</button>
+</form>
+
+<div style="margin-top: 20px;">
+    <a href="{{ url_for('warden_reject_stay', request_id=request.id) }}" 
+       onclick="return confirm('Reject hostel stay request?')"
+       style="color: white; background: #dc2626; padding: 10px 20px; border-radius: 8px; text-decoration: none;">
+       Reject Hostel Stay
+    </a>
+    <a href="{{ url_for('warden_dashboard') }}" style="margin-left: 10px;">Back to Dashboard</a>
+</div>
+{% endblock %}
