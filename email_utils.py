@@ -3,14 +3,20 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import secrets
 import string
+from tenacity import retry, stop_after_attempt, wait_fixed, retry_if_exception_type
 
 def generate_otp(length=6):
     return ''.join(secrets.choice(string.digits) for _ in range(length))
 
+@retry(
+    stop=stop_after_attempt(4),          # Try 4 times
+    wait=wait_fixed(5),                   # Wait 5 seconds between retries
+    retry=retry_if_exception_type(Exception),  # Retry on any error
+    reraise=True                          # Raise final error if all retries fail
+)
 def send_otp_email(to_email, otp):
-    # === UPDATE THESE TWO LINES ===
-    sender_email = "abhiramamrita@gmail.com"           # Your Gmail
-    app_password = "rxmgkhvboqvymevt"    # ← PUT YOUR APP PASSWORD HERE (no spaces!)
+    sender_email = "abhiramamrita@gmail.com"
+    app_password = "rxmgkhvboqvymevt"  # Your app password (looks correct)
 
     subject = "Your Hostel Visitor System OTP"
     body = f"""
@@ -24,7 +30,7 @@ def send_otp_email(to_email, otp):
         <p>This OTP is valid for <strong>5 minutes</strong>.</p>
         <p>If you didn't request this, please ignore this email.</p>
         <hr>
-        <small style="color: #666;">This is an automated message. Please do not reply.</small>
+        <small style="color: #666;">Automated message - do not reply.</small>
       </body>
     </html>
     """
@@ -36,11 +42,10 @@ def send_otp_email(to_email, otp):
     msg.attach(MIMEText(body, "html"))
 
     try:
-        # Using port 587 + STARTTLS (more reliable on Windows)
-        server = smtplib.SMTP("smtp.gmail.com", 587)
-        server.ehlo()          # Identify ourselves
-        server.starttls()      # Upgrade to secure connection
-        server.ehlo()          # Re-identify after TLS
+        server = smtplib.SMTP("smtp.gmail.com", 587, timeout=30)  # Add timeout
+        server.ehlo()
+        server.starttls()
+        server.ehlo()
         server.login(sender_email, app_password)
         server.sendmail(sender_email, to_email, msg.as_string())
         server.quit()
@@ -48,5 +53,5 @@ def send_otp_email(to_email, otp):
         print("OTP Email sent successfully!")
         return True
     except Exception as e:
-        print(f"Email send failed: {e}")
-        return False
+        print(f"Email send failed (will retry): {e}")
+        raise  # Raise to trigger retry
