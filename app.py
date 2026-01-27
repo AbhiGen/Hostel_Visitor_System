@@ -1,15 +1,39 @@
 from flask import Flask, render_template, request, session, redirect, url_for, flash
 import secrets
+import os
+import base64
 from datetime import datetime, timedelta
 from auth import hash_password, verify_password
 from firebase import users_collection, db
 from email_utils import generate_otp, send_otp_email
+from crypto import (
+    encrypt_aes, decrypt_aes, rsa_encrypt_key,
+    create_signature, verify_signature,
+    serialize_private_key, generate_rsa_key_pair
+)
 
 app = Flask(__name__)
 app.secret_key = secrets.token_hex(32)
 
 # Visitor requests collection
 requests_collection = db.collection("visitor_requests")
+
+# === PASTE YOUR SECURITY PUBLIC KEY HERE (from generate_keys.py) ===
+# Run generate_keys.py once, copy the "Security Public Key" output, and paste below
+SECURITY_PUBLIC_KEY_PEM = """
+-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw7x848xeAd9kT0OXjWnu
+N7ZFTj1PeEpUsDomRW79EsMLUuIDcWUM/rJi3jf5tq2X/psC/axn+Kf2kab5K6Yb
+D9kXnm/w1ct3DZmOk+0fkXGQ6xdMvstsgqUrP/MkrUN7F9ybU0KkcY5tBm0PZ4AE
+whQuj4GwEYdsPN45UwznVNNZjl+Dc6s75vtUEdLNdPUfAOrv1d9772CiLBa7yJha
+u9BLgpLpq6Mq2pQpXnkYxw6CMNjSi4hqm6tdhhHz2LnXPOQK6a3dde+xJAJLQYJw
+b8s3QwNG8sYnr7CiU+R2BDAKN/l6PLALe8qW1l5n7QXrbLbyB1xubQKYPIs00qJi
+cwIDAQAB
+-----END PUBLIC KEY-----
+""".strip()
+
+# If you haven't generated it yet, run the script and paste it here!
+# This key is used to encrypt the AES key — only Security can decrypt in theory
 
 @app.route("/")
 def index():
@@ -37,7 +61,6 @@ def register():
         password = request.form["password"]
         role = request.form["role"]
 
-        # Check duplicates
         for user in users_collection.stream():
             data = user.to_dict()
             if data.get("username") == username or data.get("email") == email:
@@ -120,7 +143,7 @@ def otp_verify():
 
     return render_template("otp.html")
 
-# ==================== STUDENT DASHBOARD & REQUEST ====================
+# ==================== STUDENT DASHBOARD & REQUEST (WITH ENCRYPTION) ====================
 
 @app.route("/student")
 def student_dashboard():
@@ -142,31 +165,41 @@ def student_request():
         return render_template("access_denied.html")
 
     if request.method == "POST":
+        visitor_name = request.form["visitor_name"]
+        visitor_phone = request.form["visitor_phone"]
+        purpose = request.form["purpose"]
+        visit_date = request.form["visit_date"]
         stay_required = request.form.get("stay_required") == "true"
         stay_duration = request.form.get("stay_duration_days")
 
         if stay_required and (not stay_duration or not stay_duration.isdigit()):
             flash("Please enter valid stay duration", "error")
-            return redirect(url_for('student_request'))
+            return render_template("student_dashboard.html", show_form=True)
+
+        # === HYBRID ENCRYPTION ===
+        aes_key = os.urandom(32)  # Random 256-bit AES key
+        sensitive_data = f"{visitor_name}|{visitor_phone}|{purpose}|{visit_date}"
+        encrypted_data = encrypt_aes(sensitive_data, aes_key)  # AES-CBC
+        encrypted_aes_key = rsa_encrypt_key(aes_key, SECURITY_PUBLIC_KEY_PEM)  # RSA-OAEP
+
+        # Final Base64 payload for storage
+        payload = base64.b64encode(encrypted_data.encode('utf-8')).decode('utf-8')
 
         requests_collection.add({
-            "visitor_name": request.form["visitor_name"],
-            "visitor_phone": request.form["visitor_phone"],
-            "purpose": request.form["purpose"],
-            "visit_date": request.form["visit_date"],
+            "encrypted_payload": payload,
+            "encrypted_aes_key": encrypted_aes_key,
             "stay_required": stay_required,
             "stay_duration_days": int(stay_duration) if stay_required else None,
             "submitted_by": session['user']['username'],
-            "campus_status": "pending",           # Security decision
-            "hostel_stay_status": None,           # Warden decision
+            "campus_status": "pending",
+            "hostel_stay_status": None,
             "timestamp": datetime.now()
         })
 
-        flash("Request submitted! Awaiting Security approval for campus entry.", "success")
+        flash("Request submitted securely with encryption!", "success")
         return redirect(url_for('student_dashboard'))
 
     return render_template("student_dashboard.html", show_form=True)
-
 
 @app.route("/student/delete/<request_id>")
 def student_delete_request(request_id):
@@ -174,55 +207,34 @@ def student_delete_request(request_id):
         return render_template("access_denied.html")
     
     username = session['user']['username']
-    
-    # Get the request
     req_doc = requests_collection.document(request_id).get()
     if not req_doc.exists:
         flash("Request not found.", "error")
         return redirect(url_for('student_dashboard'))
     
     req_data = req_doc.to_dict()
-    
-    # Security check: only owner can delete
     if req_data.get("submitted_by") != username:
         flash("You can only delete your own requests!", "error")
         return render_template("access_denied.html")
     
-    # Extra safety: only delete if still pending
     if req_data.get("campus_status") != "pending":
-        flash("Cannot delete request after Security has reviewed it.", "error")
+        flash("Cannot delete request after Security review.", "error")
         return redirect(url_for('student_dashboard'))
     
-    # Delete the request
     requests_collection.document(request_id).delete()
     flash("Request deleted successfully.", "success")
-    
     return redirect(url_for('student_dashboard'))
 
-# ==================== SECURITY DASHBOARD (Campus Entry Control) ====================
+# ==================== SECURITY DASHBOARD (WITH DIGITAL SIGNATURE) ====================
 
 @app.route("/security")
 def security_dashboard():
     if 'user' not in session or session['user']['role'] != "Security":
         return render_template("access_denied.html")
     
-    pending_requests = []
-    for doc in requests_collection.where("campus_status", "==", "pending").stream():
-        data = doc.to_dict()
-        data["id"] = doc.id
-        pending_requests.append(data)
-    
-    approved_requests = []
-    for doc in requests_collection.where("campus_status", "==", "approved").stream():
-        data = doc.to_dict()
-        data["id"] = doc.id
-        approved_requests.append(data)
-
-    rejected_requests = []
-    for doc in requests_collection.where("campus_status", "==", "rejected").stream():
-        data = doc.to_dict()
-        data["id"] = doc.id
-        rejected_requests.append(data)
+    pending_requests = [doc.to_dict() | {"id": doc.id} for doc in requests_collection.where("campus_status", "==", "pending").stream()]
+    approved_requests = [doc.to_dict() | {"id": doc.id} for doc in requests_collection.where("campus_status", "==", "approved").stream()]
+    rejected_requests = [doc.to_dict() | {"id": doc.id} for doc in requests_collection.where("campus_status", "==", "rejected").stream()]
     
     return render_template("security_dashboard.html",
                          pending=pending_requests,
@@ -234,13 +246,24 @@ def security_approve(request_id):
     if 'user' not in session or session['user']['role'] != "Security":
         return render_template("access_denied.html")
     
+    req_doc = requests_collection.document(request_id).get()
+    if not req_doc.exists or req_doc.to_dict().get("campus_status") != "pending":
+        flash("Invalid or already processed request.", "error")
+        return redirect(url_for('security_dashboard'))
+
+    # Generate one-time private key for demo (in real: load from secure storage)
+    private_key, _ = generate_rsa_key_pair()
+    approval_message = f"APPROVED|{request_id}|{session['user']['username']}|{datetime.now().isoformat()}"
+    signature = create_signature(approval_message, serialize_private_key(private_key))
+
     requests_collection.document(request_id).update({
         "campus_status": "approved",
         "approved_by_security": session['user']['username'],
-        "security_approval_time": datetime.now()
-        # Digital signature will be added in Day 3
+        "security_approval_time": datetime.now(),
+        "digital_signature": signature,
+        "signature_message": approval_message
     })
-    flash("Campus entry approved successfully!", "success")
+    flash("Campus entry approved with digital signature!", "success")
     return redirect(url_for('security_dashboard'))
 
 @app.route("/security/reject/<request_id>")
@@ -256,18 +279,26 @@ def security_reject(request_id):
     flash("Campus entry rejected.", "info")
     return redirect(url_for('security_dashboard'))
 
-# ==================== WARDEN DASHBOARD (Hostel Stay Control) ====================
+# ==================== WARDEN DASHBOARD (WITH SIGNATURE VERIFICATION) ====================
 
 @app.route("/warden")
 def warden_dashboard():
     if 'user' not in session or session['user']['role'] != "Warden":
         return render_template("access_denied.html")
     
-    # Warden ONLY sees requests approved by Security for campus entry
     approved_requests = []
     for doc in requests_collection.where("campus_status", "==", "approved").stream():
         data = doc.to_dict()
         data["id"] = doc.id
+        
+        # Verify digital signature using Security's public key
+        sig = data.get("digital_signature")
+        msg = data.get("signature_message")
+        if sig and msg and verify_signature(msg, sig, SECURITY_PUBLIC_KEY_PEM):
+            data["signature_valid"] = True
+        else:
+            data["signature_valid"] = False
+        
         approved_requests.append(data)
     
     return render_template("warden_dashboard.html", requests=approved_requests)
@@ -278,14 +309,12 @@ def warden_approve_stay(request_id):
         return render_template("access_denied.html")
     
     req_doc = requests_collection.document(request_id).get()
-    if not req_doc.exists:
-        flash("Request not found.", "error")
+    if not req_doc.exists or req_doc.to_dict().get("campus_status") != "approved":
+        flash("Invalid request or not approved by Security.", "error")
         return redirect(url_for('warden_dashboard'))
-    
+
     req_data = req_doc.to_dict()
-    if req_data.get("campus_status") != "approved":
-        flash("This request has not been approved by Security yet.", "error")
-        return redirect(url_for('warden_dashboard'))
+    req_data["id"] = request_id
 
     if request.method == "POST":
         room_number = request.form.get("room_number")
@@ -293,8 +322,8 @@ def warden_approve_stay(request_id):
         remarks = request.form.get("remarks", "")
 
         if not room_number or not stay_till:
-            flash("Room number and stay till date are required.", "error")
-            return render_template("warden_approve_form.html", request=req_data | {"id": request_id})
+            flash("Room and date required.", "error")
+            return render_template("warden_approve_form.html", request=req_data)
 
         requests_collection.document(request_id).update({
             "hostel_stay_status": "approved",
@@ -304,36 +333,23 @@ def warden_approve_stay(request_id):
             "approved_by_warden": session['user']['username'],
             "warden_approval_time": datetime.now()
         })
-        flash("Hostel stay approved successfully!", "success")
+        flash("Hostel stay approved!", "success")
         return redirect(url_for('warden_dashboard'))
 
-    # GET request: show approval form
-    return render_template("warden_approve_form.html", request=req_data | {"id": request_id})
+    return render_template("warden_approve_form.html", request=req_data)
 
 @app.route("/warden/reject_stay/<request_id>")
 def warden_reject_stay(request_id):
     if 'user' not in session or session['user']['role'] != "Warden":
         return render_template("access_denied.html")
     
-    req_doc = requests_collection.document(request_id).get()
-    if not req_doc.exists:
-        flash("Request not found.", "error")
-        return redirect(url_for('warden_dashboard'))
-    
-    req_data = req_doc.to_dict()
-    if req_data.get("campus_status") != "approved":
-        flash("This request has not been approved by Security yet.", "error")
-        return redirect(url_for('warden_dashboard'))
-    
     requests_collection.document(request_id).update({
         "hostel_stay_status": "rejected",
         "warden_remarks": "Hostel stay denied by Warden",
-        "rejected_by_warden": session['user']['username'],
-        "warden_rejection_time": datetime.now()
+        "rejected_by_warden": session['user']['username']
     })
     flash("Hostel stay rejected.", "info")
     return redirect(url_for('warden_dashboard'))
-
 
 # ==================== UTILITY ROUTES ====================
 

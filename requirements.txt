@@ -1,0 +1,6 @@
+# requirements.txt
+flask==3.0.3
+firebase-admin==6.5.0
+gunicorn==23.0.0
+cryptography==43.0.1
+python-dotenv==1.0.1  # optional
