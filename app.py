@@ -8,8 +8,7 @@ from firebase import users_collection, db
 from email_utils import generate_otp, send_otp_email
 from crypto import (
     encrypt_aes, decrypt_aes, rsa_encrypt_key,
-    create_signature, verify_signature,
-    serialize_private_key, generate_rsa_key_pair
+    create_signature, verify_signature
 )
 
 app = Flask(__name__)
@@ -18,22 +17,53 @@ app.secret_key = secrets.token_hex(32)
 # Visitor requests collection
 requests_collection = db.collection("visitor_requests")
 
-# === PASTE YOUR SECURITY PUBLIC KEY HERE (from generate_keys.py) ===
-# Run generate_keys.py once, copy the "Security Public Key" output, and paste below
+# Security's RSA Key Pair (used for signing approvals)
+# IMPORTANT: In production, store private key in secure vault (e.g., AWS KMS, Azure Key Vault)
+# FIX: Generated matching key pair using generate_keys.py - ensures signature verification works
 SECURITY_PUBLIC_KEY_PEM = """
 -----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw7x848xeAd9kT0OXjWnu
-N7ZFTj1PeEpUsDomRW79EsMLUuIDcWUM/rJi3jf5tq2X/psC/axn+Kf2kab5K6Yb
-D9kXnm/w1ct3DZmOk+0fkXGQ6xdMvstsgqUrP/MkrUN7F9ybU0KkcY5tBm0PZ4AE
-whQuj4GwEYdsPN45UwznVNNZjl+Dc6s75vtUEdLNdPUfAOrv1d9772CiLBa7yJha
-u9BLgpLpq6Mq2pQpXnkYxw6CMNjSi4hqm6tdhhHz2LnXPOQK6a3dde+xJAJLQYJw
-b8s3QwNG8sYnr7CiU+R2BDAKN/l6PLALe8qW1l5n7QXrbLbyB1xubQKYPIs00qJi
-cwIDAQAB
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2GNB8E5RMd6zpaOeepBp
+e3XWcH4BUG7z5tr0zqz0+IBGhB1Q3N6i5bbOIFIAy45qpQROT1OXRW1SMlMPLJi3
+nt09iun+jzuZvqR9zhU6ege7H6gyH92BHOurajUeAOhgMkxExI/zQl3KTzGnoOqd
+AKJ5T/LPA9F4Tjlz/aURyHYO7sUvoS8FUwSN+VVaKYh+sFFe2C9pVgSk6kqTKoP5
+Jk2w6cIt2xEig6bpIZiadxrx+CiuD6AJ1wZY1neKRHdAE+pcry81ORYOgwGtaGjr
+qFQDstgJ/iyiM/tCY9loN77a9K8IuHka3ySJCscmXy2GC5TWSW4bPgY0JcT4nU8T
+kwIDAQAB
 -----END PUBLIC KEY-----
 """.strip()
 
-# If you haven't generated it yet, run the script and paste it here!
-# This key is used to encrypt the AES key — only Security can decrypt in theory
+# Security's Private Key (MUST match the public key above)
+# FIX: Use persistent key pair - not regenerated per approval
+SECURITY_PRIVATE_KEY_PEM = """
+-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDYY0HwTlEx3rOl
+o556kGl7ddZwfgFQbvPm2vTOrPT4gEaEHVDc3qLlts4gUgDLjmqlBE5PU5dFbVIy
+Uw8smLee3T2K6f6PO5m+pH3OFTp6B7sfqDIf3YEc66tqNR4A6GAyTETEj/NCXcpP
+Maeg6p0AonlP8s8D0XhOOXP9pRHIdg7uxS+hLwVTBI35VVopiH6wUV7YL2lWBKTq
+SpMqg/kmTbDpwi3bESKDpukhmJp3GvH4KK4PoAnXBljWd4pEd0AT6lyvLzU5Fg6D
+Aa1oaOuoVAOy2An+LKIz+0Jj2Wg3vtr0rwi4eRrfJIkKxyZfLYYLlNZJbhs+BjQl
+xPidTxOTAgMBAAECggEAC4Q83i1M5PqVVRuAM8W713ZOE26hY0aEdKTyoo1R/GfX
+WPC2fQrcYJ16Gv5CTJMn2eCAyngIdQl8dnE1PYpjO3FK9Tm+8qCZbiwTBgTbN+Nx
+ch3hjRCc7o0ccmqhTisP851bi5qdt8qGGfDqmwXhlUcQbdDec7WSUZd9NOK0L5b/
+5qpQWHCZnPgB6L7EjJwJApJ/S4J44X5h7k0aXIfx6qhtSdfWhh1u4hUnfX8yEGfY
+EnZiyDFYvacGyJjUzKZXDF0SUr9RUnXtdlJ8nC5q2likZ5O/70mmATHvkCK3wtT8
+BVqZdhPXIPVJlcwekMg8Wdfk0H9oGzwbf8sarkOMAQKBgQDtIPivD9T9uUkApfKj
+yK1A6eD78OgZv2rRfNn23UOxcfoky63Rfjj52B1riNVTKwSghgx9HHh72Ln69oxu
+1pUmMvay0KUkvbuDEz+KECNxIgUgrNVbS0/fz74epMOLgSDr+xMmdResKLNUQ0xM
+/eUSG7E3cWOAe7sb2+Uifxby8QKBgQDpm7pffCUI9AkjlRjt6QighQHdLZuKA0df
+afzkZuqrVHKrqEWnqzubycXaLDxDzbVnAFCmfD747eABIbVHppte9vYbynSgyqzA
+jktRPaCPBOCX2fZjUd2Lk82GPJHCeJ4Ehzb638Ma+/1ZiyvZm3/bH7lxmqrakKm4
+S70DOohmwwKBgHPr2GaMUM0wVPXSKknTAo9nRisj2/MqVmfOpyc9h6gpVeXDBFgT
+YnsRIWC+ZbrgnsRyg4xt7KBulIyRFpngoM0pwNwtj23kqtQrBrbRqOHXhbYxh6O3
+r3Z0Mjb8yPNbzuJNvVDhkQ8CXphkxdoljGRL0ViPP9tBoXi/CMbSZj+hAoGBAKcb
+yDF/2/pQn6z9fgzKM2qoWtH+SxJqEAdYCRjV6i7PRQw4XkN3wTdLGiZcmGukXoyk
+9Ax0OpPVjfUhSM1NiD1himIM7GsNMJC5+XTPEejdA1B9Ebywlju/ajkJYPdtUxRI
+KXNC2A2Yjv4cCS0sCEUWp5B1pJye+VmljDsgBu0DAoGBAKpOhM1vbKJaMH7IXcgm
+R426EvYrroDmJhqM0vcMkDiEvR1Iq15nHP/IvX1uwirXu1yyHejZLi7S3HKiYpoa
+TJvi6nnw/b6/PhQQU5BV4KOxbUQWJPpqdgf8k0ZZoHQTiJ930tUyrnU8ulCiy9Zn
+/lwn6NbpcrKZS+YhSkqT2o5O
+-----END PRIVATE KEY-----
+""".strip()
 
 @app.route("/")
 def index():
@@ -113,6 +143,7 @@ def login():
             return redirect(url_for('otp_verify'))
         else:
             flash("Failed to send OTP. Check Gmail settings.", "error")
+            return redirect(url_for('login'))  # FIX: Must redirect on failure
 
     return render_template("login.html")
 
@@ -143,7 +174,7 @@ def otp_verify():
 
     return render_template("otp.html")
 
-# ==================== STUDENT DASHBOARD & REQUEST (WITH ENCRYPTION) ====================
+# ==================== STUDENT DASHBOARD & REQUEST ====================
 
 @app.route("/student")
 def student_dashboard():
@@ -176,16 +207,20 @@ def student_request():
             flash("Please enter valid stay duration", "error")
             return render_template("student_dashboard.html", show_form=True)
 
-        # === HYBRID ENCRYPTION ===
-        aes_key = os.urandom(32)  # Random 256-bit AES key
+        # === HYBRID ENCRYPTION (for confidentiality) ===
+        aes_key = os.urandom(32)
         sensitive_data = f"{visitor_name}|{visitor_phone}|{purpose}|{visit_date}"
-        encrypted_data = encrypt_aes(sensitive_data, aes_key)  # AES-CBC
-        encrypted_aes_key = rsa_encrypt_key(aes_key, SECURITY_PUBLIC_KEY_PEM)  # RSA-OAEP
-
-        # Final Base64 payload for storage
-        payload = base64.b64encode(encrypted_data.encode('utf-8')).decode('utf-8')
+        encrypted_data = encrypt_aes(sensitive_data, aes_key)  # Already returns base64 string
+        encrypted_aes_key = rsa_encrypt_key(aes_key, SECURITY_PUBLIC_KEY_PEM)
+        payload = encrypted_data  # FIX: No double encoding - encrypt_aes already returns base64
 
         requests_collection.add({
+            # Plain fields - only for student's own dashboard view
+            "visitor_name": visitor_name,
+            "visitor_phone": visitor_phone,
+            "purpose": purpose,
+            "visit_date": visit_date,
+            # Encrypted version - for Security/Warden
             "encrypted_payload": payload,
             "encrypted_aes_key": encrypted_aes_key,
             "stay_required": stay_required,
@@ -196,7 +231,7 @@ def student_request():
             "timestamp": datetime.now()
         })
 
-        flash("Request submitted securely with encryption!", "success")
+        flash("Request submitted successfully!", "success")
         return redirect(url_for('student_dashboard'))
 
     return render_template("student_dashboard.html", show_form=True)
@@ -218,14 +253,14 @@ def student_delete_request(request_id):
         return render_template("access_denied.html")
     
     if req_data.get("campus_status") != "pending":
-        flash("Cannot delete request after Security review.", "error")
+        flash("Cannot delete request after Security has reviewed it.", "error")
         return redirect(url_for('student_dashboard'))
     
     requests_collection.document(request_id).delete()
     flash("Request deleted successfully.", "success")
     return redirect(url_for('student_dashboard'))
 
-# ==================== SECURITY DASHBOARD (WITH DIGITAL SIGNATURE) ====================
+# ==================== SECURITY DASHBOARD ====================
 
 @app.route("/security")
 def security_dashboard():
@@ -251,10 +286,9 @@ def security_approve(request_id):
         flash("Invalid or already processed request.", "error")
         return redirect(url_for('security_dashboard'))
 
-    # Generate one-time private key for demo (in real: load from secure storage)
-    private_key, _ = generate_rsa_key_pair()
+    # FIX: Use persistent private key - not a new one each time
     approval_message = f"APPROVED|{request_id}|{session['user']['username']}|{datetime.now().isoformat()}"
-    signature = create_signature(approval_message, serialize_private_key(private_key))
+    signature = create_signature(approval_message, SECURITY_PRIVATE_KEY_PEM)
 
     requests_collection.document(request_id).update({
         "campus_status": "approved",
@@ -279,7 +313,7 @@ def security_reject(request_id):
     flash("Campus entry rejected.", "info")
     return redirect(url_for('security_dashboard'))
 
-# ==================== WARDEN DASHBOARD (WITH SIGNATURE VERIFICATION) ====================
+# ==================== WARDEN DASHBOARD ====================
 
 @app.route("/warden")
 def warden_dashboard():
@@ -291,13 +325,9 @@ def warden_dashboard():
         data = doc.to_dict()
         data["id"] = doc.id
         
-        # Verify digital signature using Security's public key
         sig = data.get("digital_signature")
         msg = data.get("signature_message")
-        if sig and msg and verify_signature(msg, sig, SECURITY_PUBLIC_KEY_PEM):
-            data["signature_valid"] = True
-        else:
-            data["signature_valid"] = False
+        data["signature_valid"] = bool(sig and msg and verify_signature(msg, sig, SECURITY_PUBLIC_KEY_PEM))
         
         approved_requests.append(data)
     
@@ -322,7 +352,7 @@ def warden_approve_stay(request_id):
         remarks = request.form.get("remarks", "")
 
         if not room_number or not stay_till:
-            flash("Room and date required.", "error")
+            flash("Room number and stay till date are required.", "error")
             return render_template("warden_approve_form.html", request=req_data)
 
         requests_collection.document(request_id).update({
@@ -333,7 +363,7 @@ def warden_approve_stay(request_id):
             "approved_by_warden": session['user']['username'],
             "warden_approval_time": datetime.now()
         })
-        flash("Hostel stay approved!", "success")
+        flash("Hostel stay approved successfully!", "success")
         return redirect(url_for('warden_dashboard'))
 
     return render_template("warden_approve_form.html", request=req_data)
@@ -346,7 +376,8 @@ def warden_reject_stay(request_id):
     requests_collection.document(request_id).update({
         "hostel_stay_status": "rejected",
         "warden_remarks": "Hostel stay denied by Warden",
-        "rejected_by_warden": session['user']['username']
+        "rejected_by_warden": session['user']['username'],
+        "warden_rejection_time": datetime.now()
     })
     flash("Hostel stay rejected.", "info")
     return redirect(url_for('warden_dashboard'))

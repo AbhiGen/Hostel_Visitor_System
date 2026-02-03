@@ -6,10 +6,18 @@
     <title>Hostel Visitor System</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
-    <div class="container">
-        <div class="logo">Hostel Visitor System</div>
-        <div class="tagline">Secure Entry Management</div>
+<body class="{{ body_class|default('') }}">
+
+    {% if full_width %}
+        <div class="dashboard-wrapper">
+    {% else %}
+        <div class="container">
+    {% endif %}
+
+        <div class="logo-header">
+            <div class="logo">Hostel Visitor System</div>
+            <div class="tagline">Secure Entry & Accommodation Management</div>
+        </div>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
@@ -21,9 +29,11 @@
 
         {% block content %}{% endblock %}
 
-        <div class="footer">
-            © 2025 Secure Hostel System
-        </div>
+        <footer>
+            © 2025 Secure Hostel Visitor System | All security operations at application level
+        </footer>
+
     </div>
+
 </body>
 </html>

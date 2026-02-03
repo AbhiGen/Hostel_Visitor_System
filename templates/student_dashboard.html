@@ -1,255 +1,136 @@
 {% extends "base.html" %}
 
+{% set full_width = true %}
+{% set body_class = "dashboard-bg" %}
+
 {% block content %}
-<style>
-/* ===== Global ===== */
-.dashboard-container {
-    max-width: 900px;
-    margin: auto;
-    padding: 20px;
-}
 
-h2, h3 {
-    color: #1f2937;
-}
-
-p {
-    color: #4b5563;
-}
-
-/* ===== Buttons ===== */
-.btn {
-    background: #1e40af;
-    color: #ffffff;
-    padding: 10px 18px;
-    border-radius: 8px;
-    border: none;
-    cursor: pointer;
-    font-size: 14px;
-    transition: background 0.3s ease;
-}
-
-.btn:hover {
-    background: #1e3a8a;
-}
-
-.btn-secondary {
-    background: #6b7280;
-}
-
-.btn-secondary:hover {
-    background: #4b5563;
-}
-
-/* ===== Card ===== */
-.card {
-    background: #ffffff;
-    border-radius: 12px;
-    padding: 20px;
-    box-shadow: 0 10px 25px rgba(0,0,0,0.06);
-    margin-top: 20px;
-}
-
-/* ===== Form ===== */
-.form-group {
-    margin-bottom: 15px;
-}
-
-.form-group label {
-    display: block;
-    font-weight: 600;
-    margin-bottom: 6px;
-    color: #374151;
-}
-
-.form-group input,
-.form-group select {
-    width: 100%;
-    padding: 10px;
-    border-radius: 8px;
-    border: 1px solid #d1d5db;
-    font-size: 14px;
-}
-
-.form-group input:focus,
-.form-group select:focus {
-    outline: none;
-    border-color: #1e40af;
-}
-
-/* ===== Request Cards ===== */
-.request-card {
-    background: #f9fafb;
-    border-radius: 10px;
-    padding: 16px;
-    margin-bottom: 15px;
-    border-left: 6px solid #1e40af;
-    position: relative;
-}
-
-.request-card strong {
-    color: #111827;
-}
-
-.status {
-    margin-top: 5px;
-    font-weight: 600;
-}
-
-/* Status colors */
-.status-approved {
-    color: #16a34a;
-}
-
-.status-rejected {
-    color: #dc2626;
-}
-
-.status-pending {
-    color: #ca8a04;
-}
-
-/* Delete */
-.delete-link {
-    position: absolute;
-    top: 15px;
-    right: 15px;
-    font-size: 13px;
-    color: #dc2626;
-    text-decoration: none;
-}
-
-.delete-link:hover {
-    text-decoration: underline;
-}
-
-/* ===== Logout ===== */
-.logout {
-    margin-top: 30px;
-    text-align: center;
-}
-
-.logout a {
-    color: #1e40af;
-    text-decoration: none;
-    font-weight: 600;
-}
-</style>
-
-<div class="dashboard-container">
-
+<!-- Header -->
+<div class="logo-header">
     <h2>Student Dashboard</h2>
-    <p>Welcome, <strong>{{ session.user.username }}</strong></p>
+    <p>Welcome back, <strong>{{ session.user.username }}</strong></p>
+</div>
 
-    <button onclick="document.getElementById('requestForm').style.display='block'" class="btn">
-        + New Visitor Request
+    <!-- New Request Button -->
+    <button onclick="document.getElementById('requestForm').style.display='block'" 
+            class="btn btn-success" style="margin-bottom: 35px; padding: 14px 28px; font-size: 16px;">
+        + Submit New Visitor Request
     </button>
 
-    <!-- ===== Request Form ===== -->
-    <div id="requestForm" class="card" style="display: {% if show_form %}block{% else %}none{% endif %};">
-        <h3>Submit Visitor Request</h3>
-
+    <!-- New Request Form -->
+    <div id="requestForm" style="display: {% if show_form %}block{% else %}none{% endif %}; 
+                                 background: white; padding: 35px; border-radius: 14px; 
+                                 box-shadow: 0 12px 32px rgba(0,0,0,0.08); margin-bottom: 45px;">
+        <h3 style="margin-bottom: 28px; color: #1e293b;">New Visitor Request</h3>
+        
         <form method="post" action="{{ url_for('student_request') }}">
             <div class="form-group">
                 <label>Visitor Name</label>
-                <input type="text" name="visitor_name" required>
+                <input type="text" name="visitor_name" required placeholder="Enter visitor's full name">
             </div>
-
             <div class="form-group">
-                <label>Visitor Phone</label>
-                <input type="text" name="visitor_phone" required>
+                <label>Visitor Phone Number</label>
+                <input type="text" name="visitor_phone" required placeholder="e.g. 9876543210">
             </div>
-
             <div class="form-group">
                 <label>Purpose of Visit</label>
-                <input type="text" name="purpose" required>
+                <input type="text" name="purpose" required placeholder="e.g. Family visit, meeting, event">
             </div>
-
             <div class="form-group">
                 <label>Date of Visit</label>
                 <input type="date" name="visit_date" required>
             </div>
-
             <div class="form-group">
-                <label>Requires Hostel Stay?</label>
+                <label>Hostel Stay Required?</label>
                 <select name="stay_required" id="stayRequired" onchange="toggleStayFields()">
-                    <option value="false">No (Day visit only)</option>
-                    <option value="true">Yes (Overnight stay)</option>
+                    <option value="false">No – Day visit only</option>
+                    <option value="true">Yes – Overnight / Multiple days</option>
                 </select>
             </div>
-
-            <div id="stayFields" style="display: none;">
+            <div id="stayFields" style="display:none;">
                 <div class="form-group">
                     <label>Stay Duration (days)</label>
-                    <input type="number" name="stay_duration_days" min="1" max="7">
+                    <input type="number" name="stay_duration_days" min="1" max="7" placeholder="Maximum 7 days">
                 </div>
             </div>
 
-            <button type="submit" class="btn">Submit</button>
-            <button type="button"
-                    onclick="document.getElementById('requestForm').style.display='none'"
-                    class="btn btn-secondary"
-                    style="margin-left: 10px;">
-                Cancel
-            </button>
+            <div style="margin-top: 25px; display: flex; gap: 15px;">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Submit Request</button>
+                <button type="button" onclick="document.getElementById('requestForm').style.display='none'" 
+                        class="btn btn-secondary" style="flex: 1;">Cancel</button>
+            </div>
         </form>
     </div>
 
-    <!-- ===== Requests ===== -->
-    <h3 style="margin-top: 35px;">Your Requests</h3>
+    <script>
+    function toggleStayFields() {
+        const stay = document.getElementById("stayRequired").value === "true";
+        document.getElementById("stayFields").style.display = stay ? "block" : "none";
+    }
+    </script>
+
+    <!-- Requests Table -->
+    <h3 style="margin-bottom: 20px; color: #1e293b;">📄 Your Visitor Requests</h3>
 
     {% if requests %}
-        {% for req in requests %}
-            <div class="request-card">
-                <strong>{{ req.visitor_name }}</strong> | {{ req.visit_date }}<br>
-                Purpose: {{ req.purpose }}<br>
-                Hostel Stay:
-                <strong>
-                    {{ "Yes (" + req.stay_duration_days|string + " days)" if req.stay_required else "No" }}
-                </strong>
-
-                <div class="status
-                    {% if req.campus_status == 'approved' %}status-approved
-                    {% elif req.campus_status == 'rejected' %}status-rejected
-                    {% else %}status-pending{% endif %}">
-                    
-                    {% if req.campus_status == "approved" %}
-                        Campus Approved
-                        {% if req.hostel_stay_status %}
-                            → Hostel {{ req.hostel_stay_status|capitalize }}
+        <table>
+            <thead>
+                <tr>
+                    <th>Visitor Name</th>
+                    <th>Date of Visit</th>
+                    <th>Purpose</th>
+                    <th>Hostel Stay</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for req in requests %}
+                <tr>
+                    <td>{{ req.visitor_name or '[Unknown]' }}</td>
+                    <td>{{ req.visit_date or '[Unknown]' }}</td>
+                    <td>{{ req.purpose or '[Unknown]' }}</td>
+                    <td>
+                        {{ "Yes (" ~ req.stay_duration_days ~ " days)" if req.stay_required else "No" }}
+                    </td>
+                    <td>
+                        {% if req.campus_status == "approved" %}
+                            <span class="badge badge-approved">
+                                Campus Approved
+                                {% if req.hostel_stay_status %}
+                                    → Hostel {{ req.hostel_stay_status|capitalize }}
+                                {% endif %}
+                            </span>
+                        {% elif req.campus_status == "rejected" %}
+                            <span class="badge badge-rejected">Campus Entry Rejected</span>
+                        {% else %}
+                            <span class="badge badge-pending">Pending Security Approval</span>
                         {% endif %}
-                    {% elif req.campus_status == "rejected" %}
-                        Campus Entry Rejected
-                    {% else %}
-                        Pending Security Approval
-                    {% endif %}
-                </div>
-
-                {% if req.campus_status == "pending" %}
-                    <a href="{{ url_for('student_delete_request', request_id=req.id) }}"
-                       onclick="return confirm('Are you sure you want to delete this request?')"
-                       class="delete-link">
-                        ✕ Delete
-                    </a>
-                {% endif %}
-            </div>
-        {% endfor %}
+                    </td>
+                    <td>
+                        {% if req.campus_status == "pending" %}
+                            <a href="{{ url_for('student_delete_request', request_id=req.id) }}" 
+                               class="delete-link" onclick="return confirm('Are you sure you want to cancel this request?')">
+                                Cancel Request
+                            </a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     {% else %}
-        <p>No requests submitted yet.</p>
+        <div class="empty-state">
+            <p>No visitor requests submitted yet.</p>
+            <p style="margin-top: 10px;">Click the button above to create your first request.</p>
+        </div>
     {% endif %}
 
-    <div class="logout">
-        <a href="{{ url_for('logout') }}">Logout</a>
-    </div>
+<!-- Logout -->
+<div class="logout" style="margin-top: 60px;">
+    <a href="{{ url_for('logout') }}" class="btn btn-danger">🚪 Logout</a>
 </div>
 
-<script>
-function toggleStayFields() {
-    const stay = document.getElementById("stayRequired").value === "true";
-    document.getElementById("stayFields").style.display = stay ? "block" : "none";
-}
-</script>
 {% endblock %}
-
-
-

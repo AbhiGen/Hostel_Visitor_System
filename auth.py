@@ -7,7 +7,11 @@ def hash_password(password):
     return f"{salt}:{pwd_hash}"
 
 def verify_password(stored_hash, password):
-    if ":" not in stored_hash:
+    # FIX: Add robust error handling for malformed hash
+    if not stored_hash or ":" not in stored_hash:
         return False
-    salt, stored = stored_hash.split(":")
-    return hashlib.sha256((password + salt).encode()).hexdigest() == stored
+    try:
+        salt, stored = stored_hash.split(":", 1)  # Limit split to prevent multiple colons issue
+        return hashlib.sha256((password + salt).encode()).hexdigest() == stored
+    except (ValueError, AttributeError):
+        return False
